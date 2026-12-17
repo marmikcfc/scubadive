@@ -69,8 +69,10 @@ final class Agent {
                         return
                     }
                     onStatus(line)
-                    await perform(command)
-                    history.append(line)
+                    let ran = try await perform(command)
+                    history.append(ran ? line : "\(line) (not found)")
+                    // A target Dexter cannot find ends the turn, so the planner sees the screen again.
+                    if !ran { break }
                 }
             }
             stop("Stopped after \(maxTurns) turns")
@@ -80,12 +82,18 @@ final class Agent {
         }
     }
 
-    private func perform(_ command: Command) async {
+    /// Runs one command; false when `point` finds no target.
+    private func perform(_ command: Command) async throws -> Bool {
         switch command {
         case .say(let text):
             speaker.say(text)
         case .move(let point):
             executor.move(to: point)
+            overlay.cursor(at: executor.point)
+        case .point(let target):
+            guard let frame = await capture.frame(newerThan: 0),
+                  let spot = try await Dexter.point(target, frame: frame.image) else { return false }
+            executor.move(to: spot)
             overlay.cursor(at: executor.point)
         case .click:
             executor.click()
@@ -103,6 +111,7 @@ final class Agent {
             break
         }
         try? await Task.sleep(for: .milliseconds(150))
+        return true
     }
 
     /// Counts down on the overlay and clicks only if the person did not touch the mouse or keys meanwhile.
@@ -134,6 +143,7 @@ final class Agent {
 enum Command: Equatable {
     case say(String)
     case move(CGPoint)
+    case point(String)
     case click
     case type(String)
     case scroll(Int32)
@@ -150,8 +160,11 @@ enum Command: Equatable {
             guard !rest.isEmpty else { return nil }
             self = .say(rest)
         case "move":
-            guard let point = Self.point(rest) else { return nil }
+            guard let point = Self.coordinates(rest) else { return nil }
             self = .move(point)
+        case "point":
+            guard !rest.isEmpty else { return nil }
+            self = .point(rest)
         case "click":
             self = .click
         case "type":
@@ -165,7 +178,7 @@ enum Command: Equatable {
             self = .key(rest)
         case "confirm":
             let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let ms = Int(parts[0]), let point = Self.point(parts[1]) else { return nil }
+            guard parts.count == 2, let ms = Int(parts[0]), let point = Self.coordinates(parts[1]) else { return nil }
             self = .confirm(ms: ms, point)
         case "done":
             self = .done
@@ -174,7 +187,7 @@ enum Command: Equatable {
         }
     }
 
-    private static func point(_ text: String) -> CGPoint? {
+    private static func coordinates(_ text: String) -> CGPoint? {
         let numbers = text.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard numbers.count == 2 else { return nil }
         return CGPoint(x: numbers[0], y: numbers[1])

@@ -1,0 +1,40 @@
+[project]
+name = "scubadive"
+version = "0.1.0"
+description = "The scubadive brain: Dexter-1 pointer on MLX, served over HTTP, and an on-device voice gate"
+requires-python = ">=3.13,<3.14"
+license = "MIT"
+dependencies = [
+    "dexter-server",
+    "dexter-interfaces",
+    "dexter-client",
+    "dexter-adapter-mac",
+    "anthropic>=0.80",
+    "onnxruntime>=1.20",
+    "websockets>=16.0,<17",
+    "huggingface_hub",
+]
+
+[project.scripts]
+scubadive = "scubadive.__main__:main"
+
+[tool.uv.sources]
+dexter-server = { git = "https://github.com/Steelman-Labs/dexter", rev = "4ae13201211fb2ac680aef82701916a2ed51f4e5", subdirectory = "src/server" }
+dexter-interfaces = { git = "https://github.com/Steelman-Labs/dexter", rev = "4ae13201211fb2ac680aef82701916a2ed51f4e5", subdirectory = "src/interfaces" }
+dexter-client = { git = "https://github.com/Steelman-Labs/dexter", rev = "4ae13201211fb2ac680aef82701916a2ed51f4e5", subdirectory = "src/client" }
+dexter-adapter-mac = { git = "https://github.com/Steelman-Labs/dexter", rev = "4ae13201211fb2ac680aef82701916a2ed51f4e5", subdirectory = "src/adapters/mac" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["scubadive"]
+
+[tool.uv]
+# lerobot lists these, but the inference path never imports them.
+override-dependencies = [
+    "rerun-sdk; sys_platform == 'never'",
+    "wandb; sys_platform == 'never'",
+    "cmake; sys_platform == 'never'",
+]

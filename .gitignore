@@ -1,6 +1,7 @@
 .build/
 .swiftpm/
 .DS_Store
-# Local model weights and the Python prototype stay out of git.
+# Model weights and the brain's Python environment stay out of git.
 models/
-brain/
+brain/.venv/
+__pycache__/

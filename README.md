@@ -7,8 +7,8 @@ You say or type a task. Scubadive watches the screen, clicks and types for you, 
 
 ```
 voice ─► Speech (on device) ─► task ─► planner (Terra via Codex) ─► lines ─┬─► executor ─► screen
-                                          ▲                                │                  │
-                                          └────────── next frame ──────────┼──────────────────┘
+                                          ▲                                ├─► point ─► Dexter ─┘ │
+                                          └────────── next frame ──────────┼──────────────────────┘
                                                                            └─► say ─► speech out
 ```
 
@@ -23,6 +23,9 @@ voice ─► Speech (on device) ─► task ─► planner (Terra via Codex) ─
    A line runs only when it is whole: at its newline, or when the reply ends cleanly.
    A half line never runs.
 4. **Executor** (`Executor.swift`) runs each line as it arrives, with CGEvent clicks, keys and scrolls.
+   A `point` line goes first to **Dexter** (`Dexter.swift`), which finds the target on the newest frame
+   and gives the pixel to move to. If Dexter finds no target, the rest of the turn is skipped and the
+   planner gets a new screenshot with that line marked `(not found)`.
 5. **Voice** (`Voice.swift`) says "On it.", each `say` line, then "Done." or "Stopped.".
    It is silent while the mic listens, and it stops when you touch the mouse or keys.
 6. **Overlay** (`Overlay.swift`) draws the agent's cursor, and a countdown before a `confirm` click.
@@ -34,7 +37,8 @@ voice ─► Speech (on device) ─► task ─► planner (Terra via Codex) ─
 
 ```
 say TEXT        tell the person what it does now, in under 8 words
-move X,Y        move the mouse to pixel X,Y of the screenshot
+point TEXT      move the mouse onto what TEXT describes (Dexter finds it)
+move X,Y        move the mouse to pixel X,Y of the screenshot, when point cannot find it
 click           click where the mouse is
 type TEXT       type TEXT
 scroll DY       scroll by DY pixels (negative is up)
@@ -105,10 +109,7 @@ SCUBADIVE_MODEL=<the model id your server lists> \
 .build/release/Scubadive
 ```
 
-The pointer model we chose is Dexter-1-0.8B, in the OsaurusAI MXFP8 build for MLX
-(`OsaurusAI/Dexter-1-0.8B-MXFP8`). Dexter-1 is a pointer, not a chat model:
-it takes two frames and the mouse history and returns where the pointer goes.
-It does not answer the chat API with command lines, so Scubadive cannot call it by itself yet.
+The pointer model is not a planner. See "Start Dexter" below.
 
 **Way 3: any hosted vision API.** Any OpenAI-compatible endpoint (`POST {base}/chat/completions`)
 with image input works:
@@ -122,6 +123,37 @@ export SCUBADIVE_API_KEY=<your key>
 ```
 
 A key stored with `defaults` is plain text on disk. The environment is the better place for it.
+
+### Start Dexter
+
+The planner says what to point at in words (`point the Downloads folder in the sidebar`).
+Dexter-1-0.8B, by Steelman Labs, finds it on the screen. Scubadive runs the OsaurusAI MXFP8
+build for MLX (`OsaurusAI/Dexter-1-0.8B-MXFP8`) on this Mac, through the Python server in `brain/`.
+
+Dexter is a mouse policy, not a chat model. Each step reads the instruction, two frames 200 ms apart,
+a crop around the cursor and 2 seconds of mouse history, and gives the next cursor target and gesture.
+It moves the cursor part of the way per step, so `brain/` feeds each answer back as the new cursor on the
+same still frame until the cursor settles (at most 4 steps). Dexter clicks only when the cursor is on its
+target, so no click at the end means "not found".
+
+You need [uv](https://docs.astral.sh/uv/) and about 1 GB for the weights.
+
+```sh
+hf download OsaurusAI/Dexter-1-0.8B-MXFP8 --local-dir models/Dexter-1-0.8B-MXFP8
+cd brain
+uv sync                  # Python 3.13, MLX and Steelman Labs' dexter packages
+uv run scubadive         # loads Dexter, then serves POST http://127.0.0.1:8765/point
+```
+
+Keep it running while Scubadive works. `SCUBADIVE_DEXTER_URL` points Scubadive at another address.
+
+`POST /point` takes JSON `{"instruction": TEXT, "jpeg": BASE64, "cursor": [X, Y]}`, where the cursor is a
+fraction of the screen (0 to 1). It answers `{"x", "y", "click", "status", "calls", "ms"}`: the target as a
+fraction of the screen, whether Dexter would click there, `in_progress`, `complete` or `impossible`, the
+number of model steps and the time taken.
+
+To time Dexter on the upstream parity fixtures in `brain/fixtures`:
+`uv run python -c "from scubadive.bench import main; main()"`.
 
 ## Permissions
 
@@ -137,6 +169,9 @@ not to Scubadive. Quit and open the terminal again after you grant them.
 
 ## Limits
 
+- **Dexter is slow on an M1.** One Dexter step took about 5 to 6 seconds on an M1 with 8 GB,
+  so one `point` takes 5 to 18 seconds. Steelman Labs reports 700 ms or more per step on Apple silicon,
+  and OsaurusAI reports 82 ms on an M5 Max.
 - **Each turn takes several seconds through Codex.** The model reads a screenshot and
   thinks before it answers. A local or hosted HTTP planner can be faster.
 - **Still frames, not live video.** Skydive streams live video of the desktop.
