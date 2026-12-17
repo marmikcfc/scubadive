@@ -69,9 +69,7 @@ final class Capture: NSObject, SCStreamOutput, @unchecked Sendable {
 }
 
 extension CGImage {
-    var jpegBase64: String? {
-        NSBitmapImageRep(cgImage: self)
-            .representation(using: .jpeg, properties: [.compressionFactor: 0.6])?
-            .base64EncodedString()
+    var jpeg: Data? {
+        NSBitmapImageRep(cgImage: self).representation(using: .jpeg, properties: [.compressionFactor: 0.6])
     }
 }

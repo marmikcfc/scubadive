@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>app.scubadive</string>
+	<key>CFBundleName</key>
+	<string>Scubadive</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Scubadive listens when you choose Talk, so you can say the task.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Scubadive turns what you say into the task, on this Mac when it can.</string>
+</dict>
+</plist>
