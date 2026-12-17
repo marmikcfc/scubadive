@@ -1,0 +1,6 @@
+.build/
+.swiftpm/
+.DS_Store
+# Local model weights and the Python prototype stay out of git.
+models/
+brain/
